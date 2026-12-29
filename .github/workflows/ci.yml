@@ -124,7 +124,7 @@ jobs:
           sudo apt-get install -y -qq zbar-tools
           zbarimg --version
 
-      - name: Validar muestras con zbarimg (Linux: URL, ñ/tildes/emojis, wifi, v40)
+      - name: "Validar muestras con zbarimg (Linux: URL, ñ/tildes/emojis, wifi, v40)"
         if: runner.os == 'Linux'
         shell: bash
         run: |
