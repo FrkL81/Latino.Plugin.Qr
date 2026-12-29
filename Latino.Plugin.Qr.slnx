@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Latino.Plugin.Qr/Latino.Plugin.Qr.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Latino.Plugin.Qr.Tests/Latino.Plugin.Qr.Tests.csproj" />
+  </Folder>
+</Solution>
