@@ -1,0 +1,193 @@
+name: CI — Latino.Plugin.Qr
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LATINO_VERSION: '1.0.81'
+  PROBAR_VERSION: '1.0.0'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  build-and-test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Descargar runtime oficial Latino.NET (Windows, con verificación SHA-256)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = "https://github.com/FrkL81/Latino.NET/releases/download/v${env:LATINO_VERSION}"
+          $zip = Join-Path $env:RUNNER_TEMP "latino-win-v${env:LATINO_VERSION}.zip"
+          $sums = Join-Path $env:RUNNER_TEMP "latino-SHA256SUMS.txt"
+          Invoke-WebRequest -Uri "$base/latino-win-v${env:LATINO_VERSION}.zip" -OutFile $zip -UseBasicParsing
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing
+          $linea = Select-String -Path $sums -Pattern "latino-win-v${env:LATINO_VERSION}.zip" | Select-Object -First 1
+          if (-not $linea) { throw "No se encontró el hash del ZIP de Windows en SHA256SUMS.txt" }
+          $esperado = ($linea.Line -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $esperado) { throw "SHA-256 no coincide para latino-win: $actual != $esperado" }
+          Write-Host "SHA-256 verificado: $actual"
+          New-Item -ItemType Directory -Force -Path runtime | Out-Null
+          Expand-Archive -Path $zip -DestinationPath runtime -Force
+          if (-not (Test-Path "runtime/lib/Latino.Core.dll")) { throw "Falta runtime/lib/Latino.Core.dll" }
+          if (-not (Test-Path "runtime/latino.exe")) { throw "Falta runtime/latino.exe" }
+
+      - name: Descargar runtime oficial Latino.NET (Linux, con verificación SHA-256)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/FrkL81/Latino.NET/releases/download/v${LATINO_VERSION}"
+          DL="$RUNNER_TEMP/latino-dl"
+          mkdir -p "$DL"
+          curl -fsSL --retry 3 --retry-delay 2 -o "$DL/latino-linux-v${LATINO_VERSION}.zip" "$BASE/latino-linux-v${LATINO_VERSION}.zip"
+          curl -fsSL --retry 3 --retry-delay 2 -o "$DL/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
+          (cd "$DL" && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          mkdir -p runtime
+          unzip -q -o "$DL/latino-linux-v${LATINO_VERSION}.zip" -d runtime
+          chmod +x runtime/latino
+          test -f runtime/lib/Latino.Core.dll
+
+      - name: Descargar solo Latino.Core.dll (macOS, con verificación SHA-256)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/FrkL81/Latino.NET/releases/download/v${LATINO_VERSION}"
+          DL="$RUNNER_TEMP/latino-dl"
+          mkdir -p "$DL" runtime/lib
+          curl -fsSL --retry 3 --retry-delay 2 -o "$DL/latino-linux-v${LATINO_VERSION}.zip" "$BASE/latino-linux-v${LATINO_VERSION}.zip"
+          curl -fsSL --retry 3 --retry-delay 2 -o "$DL/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
+          (cd "$DL" && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          unzip -q -o "$DL/latino-linux-v${LATINO_VERSION}.zip" "lib/Latino.Core.dll" -d runtime
+          test -f runtime/lib/Latino.Core.dll
+
+      - name: Descargar probar.dll v1.0.0 (con verificación SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/FrkL81/Latino.Plugin.Probar/releases/download/v${PROBAR_VERSION}"
+          mkdir -p runtime/lib
+          curl -fsSL --retry 3 --retry-delay 2 -o runtime/lib/probar.dll "$BASE/probar.dll"
+          curl -fsSL --retry 3 --retry-delay 2 -o runtime/lib/SHA256SUMS.txt "$BASE/SHA256SUMS.txt"
+          (cd runtime/lib && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          rm -f runtime/lib/SHA256SUMS.txt
+          test -f runtime/lib/probar.dll
+
+      - name: Restore
+        shell: bash
+        run: |
+          dotnet restore Latino.Plugin.Qr.slnx -p:LatinoCorePath="${GITHUB_WORKSPACE}/runtime/lib/Latino.Core.dll"
+
+      - name: Build Release
+        shell: bash
+        run: |
+          dotnet build src/Latino.Plugin.Qr/Latino.Plugin.Qr.csproj -c Release --no-restore -p:LatinoCorePath="${GITHUB_WORKSPACE}/runtime/lib/Latino.Core.dll"
+
+      - name: Test Release (exporta muestras PBM + PNG para zbarimg)
+        shell: bash
+        env:
+          QR_EXPORT_DIR: ${{ github.workspace }}/artifacts/qr_export
+        run: |
+          dotnet test tests/Latino.Plugin.Qr.Tests/Latino.Plugin.Qr.Tests.csproj -c Release --no-restore -p:LatinoCorePath="${GITHUB_WORKSPACE}/runtime/lib/Latino.Core.dll"
+          ls -la "$QR_EXPORT_DIR"
+
+      - name: Instalar zbar-tools (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zbar-tools
+          zbarimg --version
+
+      - name: Validar muestras con zbarimg (Linux: URL, ñ/tildes/emojis, wifi, v40)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="${GITHUB_WORKSPACE}/artifacts/qr_export"
+          test -f "$dir/manifiesto.tsv"
+          total=0
+          while IFS=$'\t' read -r nombre nivel b64; do
+            [ -z "$nombre" ] && continue
+            esperado=$(printf '%s' "$b64" | base64 -d)
+            for ext in png pbm; do
+              archivo="$dir/$nombre.$ext"
+              if [ ! -f "$archivo" ]; then echo "::error::Falta $archivo"; exit 1; fi
+              obtenido=$(zbarimg -q --raw "$archivo")
+              if [ "$obtenido" != "$esperado" ]; then
+                echo "::error::zbarimg no decodificó $nombre.$ext correctamente"
+                echo "esperado: $esperado"
+                echo "obtenido: $obtenido"
+                exit 1
+              fi
+              echo "zbarimg OK: $nombre.$ext (nivel $nivel)"
+              total=$((total + 1))
+            done
+          done < "$dir/manifiesto.tsv"
+          if [ "$total" -lt 8 ]; then echo "::error::Se esperaban al menos 8 validaciones de zbarimg (se hicieron $total)"; exit 1; fi
+          echo "zbarimg validó $total archivos correctamente."
+
+      - name: Smoke real con latino.exe (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item "src/Latino.Plugin.Qr/bin/Release/net10.0/qr.dll" "runtime/lib/qr.dll" -Force
+          .\runtime\latino.exe pruebas\test_qr_probar.lat
+          if ($LASTEXITCODE -ne 0) { throw "test_qr_probar.lat falló" }
+          .\runtime\latino.exe ejemplos\ejemplo_basico.lat
+          if ($LASTEXITCODE -ne 0) { throw "ejemplo_basico.lat falló" }
+
+      - name: Smoke real con latino (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp src/Latino.Plugin.Qr/bin/Release/net10.0/qr.dll runtime/lib/qr.dll
+          ./runtime/latino pruebas/test_qr_probar.lat
+          ./runtime/latino ejemplos/ejemplo_basico.lat
+
+      - name: Nota macOS (sin binario nativo v1.0.81)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          echo "Latino.NET v1.0.81 aún no publica binario macOS nativo: se omite el smoke con el ejecutable y se valida únicamente dotnet build/test."
+
+      - name: Empaquetado con build_qr.cs (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet run build_qr.cs -- --core-path "${GITHUB_WORKSPACE}/runtime/lib/Latino.Core.dll"
+
+      - name: Subir artefactos dist/ (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qr-dist
+          path: dist/
+          retention-days: 3
+          if-no-files-found: error
