@@ -1,0 +1,52 @@
+﻿# Ejemplo básico de Latino.Plugin.Qr (qr.dll v1.0.0)
+# Ejecutar con: .\runtime\latino.exe ejemplos\ejemplo_basico.lat
+incluir("qr")
+
+fun repetirTexto(texto, n)
+    r = ""
+    desde (i = 0; i < n; i++)
+        r = r .. texto
+    fin
+    ret r
+fin
+
+escribir("=== Latino.Plugin.Qr — ejemplo básico ===")
+
+texto = "https://ejemplo.com/ñandú?x=1&y=2#café"
+info = qr.info(texto, "M")
+escribir("Texto: " .. texto)
+escribir("Versión: " .. info["version"] .. " | módulos: " .. info["modulos"] .. "x" .. info["modulos"] .. " | nivel: " .. info["nivel"] .. " | modo: " .. info["modo"] .. " | máscara: " .. info["mascara"] .. " | ECI: " .. info["eci"])
+escribir("UTF-8: " .. info["bytesUtf8"] .. " bytes | caracteres: " .. info["caracteres"])
+
+# Código QR en la consola con medios bloques Unicode
+escribir("")
+escribir(qr.consola("Latino.NET", "M", falso, 1))
+escribir("")
+
+# Matriz de módulos (0/1) sin margen
+matriz = qr.matriz("QR", "H")
+escribir("Matriz de 'QR' (nivel H): " .. lista.longitud(matriz) .. "x" .. lista.longitud(matriz[0]) .. " módulos")
+
+# Guardar SVG y PNG en _ejemplo_salida/ (carpeta ignorada por git)
+carpeta = "_ejemplo_salida"
+archivo.crearCarpeta(carpeta)
+qr.guardarSvg(carpeta .. "/ejemplo.svg", texto, "M", 320, {"titulo": "Ejemplo Latino.Plugin.Qr", "colorOscuro": "#1A237E"})
+qr.guardarPng(carpeta .. "/ejemplo.png", texto, "M", 8, {"margen": 4})
+escribir("Archivos generados: " .. carpeta .. "/ejemplo.svg y " .. carpeta .. "/ejemplo.png")
+
+# SVG incrustable directamente en HTML
+uri = qr.dataUri("Latino.NET", "L", 128)
+escribir("dataUri: " .. (cadena.inicia_con(uri, "data:image/svg+xml;base64,") ? "prefijo correcto" : "prefijo inesperado") .. " (" .. cadena.longitud(uri) .. " caracteres)")
+
+# Cadena WiFi para escanear y conectar
+wifi = qr.wifi("Mi Red", "clave;secreta", "WPA", cierto)
+escribir("Wifi: " .. wifi)
+
+# ¿Cabe en un QR? (nivel L: 7089 dígitos máximo)
+escribir("¿Cabe un texto de 7089 dígitos en nivel L? " .. (qr.cabe(repetirTexto("9", 7089), "L") ? "sí" : "no"))
+escribir("¿Cabe un texto de 7090 dígitos en nivel L? " .. (qr.cabe(repetirTexto("9", 7090), "L") ? "sí" : "no"))
+
+# Aviso de licencia y marca
+escribir("")
+escribir(cadena.separar(qr.creditos(), "\n")[0])
+escribir("Ejemplo completado correctamente.")

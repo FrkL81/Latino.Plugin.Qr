@@ -1,0 +1,324 @@
+﻿# Suite de pruebas real de Latino.Plugin.Qr (qr.dll v1.0.0) usando probar.dll v1.0.0
+# Ejecutar con: .\runtime\latino.exe pruebas\test_qr_probar.lat  (desde la raíz del repo)
+incluir("qr")
+incluir("probar")
+
+fun repetirTexto(texto, n)
+    r = ""
+    desde (i = 0; i < n; i++)
+        r = r .. texto
+    fin
+    ret r
+fin
+
+probar.suite("qr", funcion()
+    # ------------------------------------------------------------------
+    # qr.matriz
+    # ------------------------------------------------------------------
+    probar.caso("matriz_estructura_y_origen", funcion()
+        m = qr.matriz("HOLA")
+        probar.tipo(m, "lista")
+        probar.igual(lista.longitud(m), 21)
+        probar.igual(lista.longitud(m[0]), 21)
+        probar.tipo(m[0][0], "decimal")
+        probar.igual(m[0][0], 1)
+        probar.igual(m[0][6], 1)
+        probar.igual(m[6][0], 1)
+        probar.igual(m[7][0], 0)
+
+        valido = cierto
+        desde (y = 0; y < 21; y++)
+            desde (x = 0; x < 21; x++)
+                valor = m[y][x]
+                si (valor != 0 ý valor != 1)
+                    valido = falso
+                fin
+            fin
+        fin
+        probar.afirmar(valido, "la matriz solo contiene 0 y 1")
+
+        m2 = qr.matriz("HOLA", "H", {"versionMinima": 2})
+        probar.igual(lista.longitud(m2), 25)
+        probar.igual(lista.longitud(m2[24]), 25)
+        m3 = qr.matriz("HOLA", nulo, nulo)
+        probar.igual(lista.longitud(m3), 21)
+        m4 = qr.matriz("HOLA", "q")
+        probar.igual(lista.longitud(m4), 21)
+        probar.distinto(m4, m)
+    fin)
+
+    probar.casos("modos_por_texto", [["01234567", "numerico"], ["HOLA", "alfanumerico"], ["Hola", "byte"], ["ñ", "byte"]], funcion(texto, modoEsperado)
+        probar.igual(qr.info(texto)["modo"], modoEsperado)
+    fin)
+
+    # ------------------------------------------------------------------
+    # qr.generar / qr.dataUri
+    # ------------------------------------------------------------------
+    probar.caso("generar_svg_canonico", funcion()
+        svg = qr.generar("https://ejemplo.com/ñandú", "M", 320, {"titulo": "Mi <QR> & \"título\"", "colorOscuro": "#11223380", "colorClaro": "#FFFFFF"})
+        probar.tipo(svg, "cadena")
+        probar.afirmar(cadena.inicia_con(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"320\" viewBox=\"0 0 "), "cabecera svg canonica")
+        probar.contiene(svg, "shape-rendering=\"crispEdges\"")
+        probar.contiene(svg, "<title>Mi &lt;QR&gt; &amp; &quot;título&quot;</title>")
+        probar.contiene(svg, "fill=\"#112233\" fill-opacity=\"0.502\"")
+        probar.contiene(svg, "<rect x=\"0\" y=\"0\" width=\"")
+        probar.igual(cadena.contar(svg, "<path"), 1)
+        probar.igual(cadena.contar(svg, "<svg"), 1)
+        probar.igual(cadena.contar(svg, "</svg>"), 1)
+        probar.afirmar(cadena.termina_con(svg, "</svg>\n"), "termina con salto de linea LF")
+        probar.negar(cadena.contiene(svg, "<script>"))
+
+        transparente = qr.generar("hola", "M", 256, {"fondoTransparente": cierto})
+        probar.negar(cadena.contiene(transparente, "<rect"))
+        probar.contiene(transparente, "<path fill=\"#000000\"")
+        probar.negar(cadena.contiene(transparente, "fill-opacity"))
+
+        rojo = qr.generar("hola", "M", 256, {"colorOscuro": "#f00"})
+        probar.contiene(rojo, "<path fill=\"#FF0000\"")
+
+        sinTitulo = qr.generar("hola")
+        probar.negar(cadena.contiene(sinTitulo, "<title>"))
+        probar.contiene(sinTitulo, "width=\"256\" height=\"256\"")
+        probar.contiene(sinTitulo, "viewBox=\"0 0 29 29\"")
+
+        uri = qr.dataUri("hola ñ", "M", 256)
+        probar.tipo(uri, "cadena")
+        probar.afirmar(cadena.inicia_con(uri, "data:image/svg+xml;base64,"), "prefijo dataUri")
+        probar.igual(uri, "data:image/svg+xml;base64," .. cadena.codificarBase64(qr.generar("hola ñ", "M", 256)))
+    fin)
+
+    # ------------------------------------------------------------------
+    # qr.guardarSvg / qr.guardarPng
+    # ------------------------------------------------------------------
+    probar.caso("guardar_svg_y_png", funcion()
+        tmp = probar.carpetaTemporal()
+        rutaSvg = tmp .. "/qr.svg"
+        rutaPng = tmp .. "/qr.png"
+
+        r1 = qr.guardarSvg(rutaSvg, "hola ñ", "Q", 200, {"titulo": "Prueba"})
+        probar.igual(r1, cierto)
+        probar.tipo(r1, "logico")
+        probar.afirmar(archivo.existe(rutaSvg), "svg creado")
+        probar.igual(archivo.leer(rutaSvg), qr.generar("hola ñ", "Q", 200, {"titulo": "Prueba"}))
+
+        probar.igual(qr.guardarSvg(rutaSvg, "otro"), cierto)
+        probar.igual(archivo.leer(rutaSvg), qr.generar("otro"))
+
+        r2 = qr.guardarPng(rutaPng, "hola ñ", "H", 4, {"margen": 2, "colorOscuro": "#102030"})
+        probar.igual(r2, cierto)
+        probar.tipo(r2, "logico")
+        probar.afirmar(archivo.existe(rutaPng), "png creado")
+        probar.mayor(archivo.tamaño(rutaPng), 60)
+
+        rutaPng2 = tmp .. "/transparente.png"
+        probar.igual(qr.guardarPng(rutaPng2, "hola", "M", 3, {"fondoTransparente": cierto}), cierto)
+        probar.mayor(archivo.tamaño(rutaPng2), 60)
+
+        probar.igual(lista.longitud(archivo.listar(tmp)), 3)
+        probar.error(funcion() qr.guardarSvg(tmp .. "/no_existe/x.svg", "hola") fin, "directorio de destino no existe")
+        probar.error(funcion() qr.guardarPng(tmp .. "/no_existe/x.png", "hola") fin, "directorio de destino no existe")
+    fin)
+
+    # ------------------------------------------------------------------
+    # qr.consola
+    # ------------------------------------------------------------------
+    probar.caso("consola_tabla_y_ansi", funcion()
+        c = qr.consola("HOLA", "M", falso, 2)
+        lineas = cadena.separar(c, "\n")
+        probar.igual(lista.longitud(lineas), 13)
+        probar.igual(cadena.longitud(lineas[0]), 25)
+        probar.afirmar(cadena.inicia_con(lineas[0], "  "), "margen izquierdo de 2 espacios")
+        probar.contiene(c, "█")
+        probar.contiene(c, "▀")
+        probar.contiene(c, "▄")
+
+        inv = qr.consola("HOLA", "M", cierto, 2)
+        probar.distinto(inv, c)
+        probar.igual(cadena.longitud(inv), cadena.longitud(c))
+        probar.afirmar(cadena.inicia_con(inv, "██"), "en invertido el margen claro es bloque lleno")
+
+        c0 = qr.consola("HOLA", "M", falso, 0)
+        l0 = cadena.separar(c0, "\n")
+        probar.igual(lista.longitud(l0), 11)
+        probar.igual(cadena.longitud(l0[0]), 21)
+
+        # Fila 21 (índice 20) emparejada con fila inferior virtual clara: 1 -> ▀, 0 -> espacio.
+        m = qr.matriz("HOLA")
+        esperado = ""
+        desde (x = 0; x < 21; x++)
+            si (m[20][x] == 1)
+                esperado = esperado .. "▀"
+            sino
+                esperado = esperado .. " "
+            fin
+        fin
+        probar.igual(l0[10], esperado)
+
+        esc = cadena.char(27)
+        ca = qr.consola("HOLA", "M", falso, 2, {"ansi": cierto})
+        probar.afirmar(cadena.inicia_con(ca, esc .. "[30;47m"), "inicio ansi")
+        probar.afirmar(cadena.termina_con(ca, esc .. "[0m"), "fin ansi")
+        limpio = cadena.reemplazar(cadena.reemplazar(ca, esc .. "[30;47m", ""), esc .. "[0m", "")
+        probar.igual(limpio, c)
+
+        probar.igual(qr.consola("HOLA", "M", falso, 0, {"margen": 3}), qr.consola("HOLA", "M", falso, 3))
+    fin)
+
+    # ------------------------------------------------------------------
+    # qr.info / qr.cabe
+    # ------------------------------------------------------------------
+    probar.caso("info_campos", funcion()
+        info = qr.info("canción ñ 😀", "Q")
+        probar.tipo(info, "diccionario")
+        probar.igual(info["version"], 2)
+        probar.igual(info["modulos"], 25)
+        probar.igual(info["nivel"], "Q")
+        probar.igual(info["modo"], "byte")
+        probar.igual(info["bytesUtf8"], 16)
+        probar.igual(info["caracteres"], 11)
+        probar.igual(info["eci"], cierto)
+        probar.afirmar(info["mascara"] >= 0 ý info["mascara"] <= 7, "mascara en 0..7")
+
+        ascii = qr.info("HOLA", "L")
+        probar.igual(ascii["modo"], "alfanumerico")
+        probar.igual(ascii["eci"], falso)
+        probar.igual(ascii["version"], 1)
+        probar.igual(ascii["modulos"], 21)
+
+        num = qr.info("01234567")
+        probar.igual(num["modo"], "numerico")
+        probar.igual(num["nivel"], "M")
+        probar.igual(num["bytesUtf8"], 8)
+        probar.igual(num["caracteres"], 8)
+
+        probar.igual(qr.info("hola", "M", {"eci": cierto})["eci"], cierto)
+        probar.igual(qr.info("ñ", "M", {"eci": falso})["eci"], falso)
+        probar.igual(qr.info("ñ", "M", {"eci": "auto"})["eci"], cierto)
+        probar.igual(qr.info("12345", "M", {"forzarByte": cierto})["modo"], "byte")
+        probar.igual(qr.info("A", "L", {"elevarNivel": cierto})["nivel"], "H")
+        probar.igual(qr.info("HELLO WORLD", "L", {"elevarNivel": cierto})["nivel"], "Q")
+        probar.igual(qr.info("A", "L")["nivel"], "L")
+
+        v40 = qr.info("x", "M", {"versionMinima": 40, "mascara": 5})
+        probar.igual(v40["version"], 40)
+        probar.igual(v40["modulos"], 177)
+        probar.igual(v40["mascara"], 5)
+    fin)
+
+    probar.caso("cabe_limites", funcion()
+        probar.igual(qr.cabe("hola"), cierto)
+        probar.tipo(qr.cabe("hola"), "logico")
+        probar.igual(qr.cabe(repetirTexto("9", 7089), "L"), cierto)
+        probar.igual(qr.cabe(repetirTexto("9", 7090), "L"), falso)
+        probar.igual(qr.cabe(repetirTexto("A", 1852), "H"), cierto)
+        probar.igual(qr.cabe(repetirTexto("A", 1853), "H"), falso)
+        probar.igual(qr.cabe(repetirTexto("a", 2331), "M"), cierto)
+        probar.igual(qr.cabe(repetirTexto("a", 2332), "M"), falso)
+        probar.igual(qr.cabe(repetirTexto("a", 2953), "L"), cierto)
+        probar.igual(qr.cabe(repetirTexto("a", 2953), "L", {"eci": cierto}), falso)
+        probar.igual(qr.cabe(repetirTexto("a", 2952), "L", {"eci": cierto}), cierto)
+    fin)
+
+    # ------------------------------------------------------------------
+    # qr.wifi / qr.creditos
+    # ------------------------------------------------------------------
+    probar.caso("wifi_escapado", funcion()
+        probar.igual(qr.wifi("MiRed", "clave"), "WIFI:T:WPA;S:MiRed;P:clave;;")
+        probar.igual(qr.wifi("MiRed", "1234", "WEP"), "WIFI:T:WEP;S:MiRed;P:1234;;")
+        probar.igual(qr.wifi("Abierta", "", "nopass"), "WIFI:T:nopass;S:Abierta;;")
+        probar.igual(qr.wifi("Oculta", "clave", nulo, cierto), "WIFI:T:WPA;S:Oculta;P:clave;H:true;;")
+        probar.igual(qr.wifi("Oculta", "", "nopass", cierto), "WIFI:T:nopass;S:Oculta;H:true;;")
+
+        escapado = qr.wifi("Mi;Red,con\"comillas:y\\barra", "p;a,s\"s:w\\d", "WPA", cierto)
+        probar.igual(escapado, "WIFI:T:WPA;S:Mi\\;Red\\,con\\\"comillas\\:y\\\\barra;P:p\\;a\\,s\\\"s\\:w\\\\d;H:true;;")
+        probar.igual(qr.cabe(escapado), cierto)
+        probar.igual(qr.info(escapado)["modo"], "byte")
+    fin)
+
+    probar.caso("creditos_y_tipos", funcion()
+        cr = qr.creditos()
+        probar.tipo(cr, "cadena")
+        probar.contiene(cr, "Latino.Plugin.Qr")
+        probar.contiene(cr, "ISO/IEC 18004:2024")
+        probar.contiene(cr, "Nayuki")
+        probar.contiene(cr, "MIT")
+        probar.contiene(cr, "DENSO WAVE")
+        probar.tipo(qr.cabe("hola"), "logico")
+        probar.tipo(qr.dataUri("hola"), "cadena")
+        probar.tipo(qr.consola("hola"), "cadena")
+        probar.tipo(qr.wifi("red", "clave"), "cadena")
+        probar.tipo(qr.generar("hola"), "cadena")
+    fin)
+
+    # ------------------------------------------------------------------
+    # Errores y validación
+    # ------------------------------------------------------------------
+    probar.caso("errores_de_validacion", funcion()
+        probar.error(funcion() qr.matriz("") fin, "no puede estar vacío")
+        probar.error(funcion() qr.matriz(nulo) fin, "'texto' debe ser una cadena")
+        probar.error(funcion() qr.matriz(123) fin, "'texto' debe ser una cadena")
+        probar.error(funcion() qr.matriz("A", "X") fin, "'nivel' inválido")
+        probar.error(funcion() qr.matriz("A", 5) fin, "'nivel' debe ser una cadena")
+        probar.error(funcion() qr.generar("A", "M", 0) fin, "'tamano' debe ser un entero entre 1 y 16384")
+        probar.error(funcion() qr.generar("A", "M", 16385) fin, "'tamano' debe ser un entero entre 1 y 16384")
+        probar.error(funcion() qr.generar("A", "M", 2.5) fin, "'tamano' debe ser un entero entre 1 y 16384")
+        probar.error(funcion() qr.generar("A", "M", 256, {"desconocida": cierto}) fin, "opción desconocida")
+        probar.error(funcion() qr.generar("A", "M", 256, "no-dict") fin, "'opciones' debe ser un diccionario")
+        probar.error(funcion() qr.generar("A", "M", 256, {"colorOscuro": "rojo"}) fin, "color hexadecimal estricto")
+        probar.error(funcion() qr.generar("A", "M", 256, {"colorOscuro": "#12"}) fin, "color hexadecimal estricto")
+        probar.error(funcion() qr.generar("A", "M", 256, {"colorOscuro": "#000000", "colorClaro": "#000"}) fin, "no pueden ser idénticos")
+        probar.error(funcion() qr.generar("A", "M", 256, {"colorOscuro": "#000000", "colorClaro": "#555555"}) fin, "contraste insuficiente")
+        probar.error(funcion() qr.generar("A", "M", 256, {"fondoTransparente": cierto, "colorOscuro": "#FFFFFF"}) fin, "contraste insuficiente")
+        probar.error(funcion() qr.generar("A", "M", 256, {"titulo": "mal" .. cadena.char(1) .. "titulo"}) fin, "caracteres de control no válidos en XML 1.0")
+        probar.error(funcion() qr.guardarPng("x.png", "A", "M", 0) fin, "'escala' debe ser un entero entre 1 y 64")
+        probar.error(funcion() qr.guardarPng("x.png", "A", "M", 65) fin, "'escala' debe ser un entero entre 1 y 64")
+        probar.error(funcion() qr.consola("A", "M", falso, 101) fin, "'margen' debe ser un entero entre 0 y 100")
+        probar.error(funcion() qr.consola("A", "M", falso, -1) fin, "'margen' debe ser un entero entre 0 y 100")
+        probar.error(funcion() qr.consola("A", "M", "si") fin, "'invertido' debe ser lógico")
+        probar.error(funcion() qr.generar(repetirTexto("9", 7090), "L") fin, "no cabe")
+        probar.error(funcion() qr.generar(repetirTexto("a", 2954), "L") fin, "no cabe")
+        probar.error(funcion() qr.guardarSvg("x.svg") fin, "entre 2 y 5")
+        probar.error(funcion() qr.guardarPng("x.png") fin, "entre 2 y 5")
+        probar.error(funcion() qr.creditos("extra") fin, "exactamente 0")
+        probar.error(funcion() qr.wifi("red", "") fin, "no puede estar vacía")
+        probar.error(funcion() qr.wifi("red", "clave", "WPA3") fin, "'seguridad' inválida")
+        probar.error(funcion() qr.wifi("", "clave") fin, "'ssid' no puede estar vacío")
+        probar.error(funcion() qr.wifi("red", "clave", nulo, "si") fin, "'oculta' debe ser lógico")
+        probar.error(funcion() qr.generar("A", "M", 256, {"eci": "utf8"}) fin, "'eci' debe ser")
+        probar.error(funcion() qr.generar("A", "M", 256, {"versionMinima": 41}) fin, "'versionMinima' debe ser un entero entre 1 y 40")
+        probar.error(funcion() qr.generar("A", "M", 256, {"mascara": 8}) fin, "'mascara' debe ser un entero entre 0 y 7")
+        probar.error(funcion() qr.generar("A", "M", 256, {"elevarNivel": 1}) fin, "'elevarNivel' debe ser lógico")
+        probar.error(funcion() qr.generar("A", "M", 256, {"ansi": 1}) fin, "'ansi' debe ser lógico")
+        probar.error(funcion() qr.generar("A", "M", 256, {"forzarByte": 1}) fin, "'forzarByte' debe ser lógico")
+        probar.error(funcion() qr.generar("A", "M", 256, {"fondoTransparente": "si"}) fin, "'fondoTransparente' debe ser lógico")
+        probar.error(funcion() qr.generar("A", "M", 256, {"margen": -1}) fin, "'margen' debe ser un entero entre 0 y 100")
+    fin)
+
+    # ------------------------------------------------------------------
+    # Muestras para escaneo manual con cámara (Android/iOS)
+    # ------------------------------------------------------------------
+    probar.caso("muestras_para_escaneo_manual", funcion()
+        carpeta = "../_Reportes/muestras_qr"
+        archivo.crearCarpeta(carpeta)
+        url = "https://ejemplo.com/ñandú?x=1&y=2#café"
+        unicode = "canción, árbol, pingüino, niño 😀 — Latino.NET"
+        wifi = qr.wifi("Mi Red", "clave;secreta,con\"comillas:y\\barra", "WPA", cierto)
+
+        probar.igual(qr.guardarSvg(carpeta .. "/url.svg", url, "M", 320, {"titulo": "URL con acentos"}), cierto)
+        probar.igual(qr.guardarPng(carpeta .. "/url.png", url, "M", 8), cierto)
+        probar.igual(qr.guardarSvg(carpeta .. "/unicode_eci.svg", unicode, "M", 320, {"titulo": "Unicode ECI 26"}), cierto)
+        probar.igual(qr.guardarPng(carpeta .. "/unicode_eci.png", unicode, "M", 8), cierto)
+        probar.igual(qr.guardarPng(carpeta .. "/wifi.png", wifi, "M", 8), cierto)
+
+        probar.afirmar(archivo.existe(carpeta .. "/url.svg"), "url.svg generado")
+        probar.afirmar(archivo.existe(carpeta .. "/url.png"), "url.png generado")
+        probar.afirmar(archivo.existe(carpeta .. "/unicode_eci.svg"), "unicode_eci.svg generado")
+        probar.afirmar(archivo.existe(carpeta .. "/unicode_eci.png"), "unicode_eci.png generado")
+        probar.afirmar(archivo.existe(carpeta .. "/wifi.png"), "wifi.png generado")
+        probar.mayor(archivo.tamaño(carpeta .. "/url.png"), 100)
+        probar.mayor(archivo.tamaño(carpeta .. "/unicode_eci.png"), 100)
+        probar.mayor(archivo.tamaño(carpeta .. "/wifi.png"), 100)
+    fin)
+fin)
+
+resultado = probar.ejecutar({"detallado": cierto, "salir_si_falla": cierto})
