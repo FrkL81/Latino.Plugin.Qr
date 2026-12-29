@@ -421,6 +421,27 @@ public sealed class QrEncoderTests
         }
     }
 
+    [Fact]
+    public void Penalizacion_N4_Es_No_Negativa_Con_Matriz_Par_Al_50_Por_Ciento()
+    {
+        // Matriz hipotética de lado par con exactamente 50 % de módulos oscuros (ajedrezado):
+        // las reglas N1, N2 y N3 valen 0, por lo que la penalización total es k * 10 y k debe ser >= 0.
+        foreach (int lado in new[] { 2, 4, 6, 8, 10 })
+        {
+            var m = new bool[lado][];
+            for (int y = 0; y < lado; y++)
+            {
+                m[y] = new bool[lado];
+                for (int x = 0; x < lado; x++)
+                    m[y][x] = (x + y) % 2 == 0;
+            }
+            int puntuacion = QrEncoder.CalcularPenalizacion(m);
+            Assert.True(puntuacion >= 0, $"Penalización negativa ({puntuacion}) en matriz {lado}x{lado} al 50 % de oscuros.");
+            Assert.Equal(0, puntuacion);
+            Assert.Equal(PenalizacionIngenua(m), puntuacion);
+        }
+    }
+
     private static int PenalizacionIngenua(bool[][] m)
     {
         int n = m.Length;

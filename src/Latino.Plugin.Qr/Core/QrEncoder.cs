@@ -755,7 +755,9 @@ public static class QrEncoder
         }
         int total = tamano * tamano;
         // Menor k >= 0 tal que (45-5k)% <= oscuros/total <= (55+5k)%.
-        int k = (Math.Abs(oscuros * 20 - total * 10) + total - 1) / total - 1;
+        // En matrices hipotéticas de lado par con exactamente 50 % de módulos oscuros el redondeo
+        // hacia arriba daría -1: se blinda con Math.Max(0, ...) para que k nunca sea negativo.
+        int k = Math.Max(0, (Math.Abs(oscuros * 20 - total * 10) + total - 1) / total - 1);
         resultado += k * PenalizacionN4;
         return resultado;
     }

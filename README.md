@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.webp" alt="Latino.Plugin.Qr" width="100%"></p>
+
 # Latino.Plugin.Qr (`qr.dll`)
 
 <p align="center">
@@ -106,6 +108,7 @@ Diccionario opcional compartido por `matriz`, `generar`, `guardarSvg`, `guardarP
 | `versionMinima` | entero | — | `1..40` | Fuerza una versión mínima (la capacidad puede requerir una mayor). |
 | `mascara` | entero | automática | `0..7` | Fuerza la máscara; si se omite se elige la de menor penalización (desempate: menor índice). |
 | `elevarNivel` | lógico | `falso` | `cierto`/`falso` | Permite subir el nivel de corrección cuando el texto no cabe en el nivel pedido. |
+| `forzarByte` | lógico | `falso` | `cierto`/`falso` | Fuerza el modo `byte` aunque el texto sea numérico o alfanumérico. |
 | `ansi` | lógico | `falso` | solo `qr.consola` | Envuelve la salida en colores ANSI (`ESC[30;47m` … `ESC[0m`). |
 
 - `tamano` (SVG) admite `1..16384` px; `escala` (PNG) admite `1..64` px por módulo.
